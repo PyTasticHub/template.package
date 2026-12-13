@@ -1,0 +1,66 @@
+name: Build, test and deploy
+on:
+  push:
+    branches: [ main ]
+    tags: [ "release/*" ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: [ "${{ matrix.runner }}" ]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: Python 2
+            id: python2
+            runner: python2-package-runner
+          - name: Python 3
+            id: python3
+            runner: python3-package-runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/release-version
+      - name: Build
+        run: bash scripts/python/build.sh --version "${VERSION}" --dependencies true
+
+  test:
+    name: Unit tests (${{ matrix.name }})
+    needs: build
+    runs-on: [ "${{ matrix.runner }}" ]
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: Python 2
+            runner: python2-package-runner
+          - name: Python 3
+            runner: python3-package-runner
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: bash scripts/python/test.sh --dependencies true
+
+  deploy:
+    name: Deploy to PyPI
+    needs: test
+    # Only publish for release tags, e.g. release/1.0.1
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/release/')
+    runs-on: [ python3-package-runner ]
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pytastic-package/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/release-version
+      - name: Build
+        run: bash scripts/python/build.sh --version "${VERSION}" --dependencies true
+      - name: Deploy
+        run: bash scripts/python/deploy.sh --repository-url https://upload.pypi.org/legacy/
+        env:
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}

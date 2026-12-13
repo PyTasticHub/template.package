@@ -1,0 +1,17 @@
+name: Release Version
+description: >
+  Sets the VERSION environment variable for all later steps of the job:
+  1.0.1 for the tag release/1.0.1, 'latest' for main (and pull requests).
+
+runs:
+  using: composite
+  steps:
+    - name: Set version
+      shell: bash
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/release/* ]] ; then
+            version="${GITHUB_REF#refs/tags/release/}"
+        else
+            version="latest"
+        fi
+        echo "VERSION=${version}" >> "${GITHUB_ENV}"
